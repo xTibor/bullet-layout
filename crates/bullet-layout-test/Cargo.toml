@@ -1,0 +1,17 @@
+[package]
+name         = "bullet-layout-test"
+version      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+edition      = { workspace = true }
+rust-version = { workspace = true }
+
+[[bin]]
+name = "bullet-layout-test"
+path = "src/main.rs"
+
+[dependencies]
+bullet-layout = { workspace = true }
+rand          = { workspace = true }
+
+sdl3 = { version = "0.14.36", features = ["build-from-source-static"] }
