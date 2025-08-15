@@ -509,26 +509,23 @@ impl<'a, T> LayoutContainer<'a, T> {
                     .collect::<Vec<_>>();
 
                 vertical_ranges.sort();
-
-                vertical_ranges =
-                    vertical_ranges
-                        .into_iter()
-                        .fold(Vec::new(), |mut results, range| -> Vec<(Pixels, Pixels)> {
-                            if let Some(last_range) = results.last_mut() {
-                                if last_range.1 < range.0 {
-                                    results.push(range);
-                                } else if last_range.1 <= range.1 {
-                                    last_range.1 = range.1;
-                                }
-                            } else {
-                                results.push(range);
-                            }
-                            results
-                        });
-
                 vertical_ranges.insert(0, (isize::MIN, self.vertical_spacing));
                 vertical_ranges.push((self.height - self.vertical_spacing, isize::MAX));
+
                 vertical_ranges
+                    .into_iter()
+                    .fold(Vec::new(), |mut results, range| -> Vec<(Pixels, Pixels)> {
+                        if let Some(last_range) = results.last_mut() {
+                            if last_range.1 < range.0 {
+                                results.push(range);
+                            } else if last_range.1 <= range.1 {
+                                last_range.1 = range.1;
+                            }
+                        } else {
+                            results.push(range);
+                        }
+                        results
+                    })
             };
 
             let available_gaps = occupied_vertical_ranges
