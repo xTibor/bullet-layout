@@ -103,6 +103,14 @@ pub enum SpeedAdjustment {
     Exponential { factor: f64 },
 }
 
+#[non_exhaustive]
+#[derive(Debug, Copy, Clone, Default, Eq, PartialEq)]
+pub enum Direction {
+    #[default]
+    RightToLeft,
+    LeftToRight,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 enum ExecutionState {
     Running,
@@ -122,6 +130,7 @@ pub struct LayoutRequestBuilder<'a, T> {
     frame_duration: Option<Frames>,
     vertical_alignment: Option<VerticalAlignment>,
     priority: Option<Priority>,
+    direction: Option<Direction>,
     speed_adjustment: Option<SpeedAdjustment>,
     contents: Option<T>,
     on_started: Option<OnStarted<'a, T>>,
@@ -136,6 +145,7 @@ impl<'a, T> LayoutRequestBuilder<'a, T> {
             frame_duration: None,
             vertical_alignment: None,
             priority: None,
+            direction: None,
             speed_adjustment: None,
             contents: None,
             on_started: None,
@@ -174,6 +184,11 @@ impl<'a, T> LayoutRequestBuilder<'a, T> {
         self
     }
 
+    pub fn direction(mut self, direction: Direction) -> LayoutRequestBuilder<'a, T> {
+        self.direction = Some(direction);
+        self
+    }
+
     pub fn speed_adjustment(mut self, speed_adjustment: SpeedAdjustment) -> LayoutRequestBuilder<'a, T> {
         self.speed_adjustment = Some(speed_adjustment);
         self
@@ -201,6 +216,7 @@ impl<'a, T> LayoutRequestBuilder<'a, T> {
             frame_duration,
             vertical_alignment,
             priority,
+            direction,
             speed_adjustment,
             contents,
             on_started,
@@ -225,6 +241,7 @@ impl<'a, T> LayoutRequestBuilder<'a, T> {
             frame_duration: frame_duration.ok_or(LayoutError::NoRequestDuration)?,
             vertical_alignment,
             priority,
+            direction,
             speed_adjustment,
             contents: contents.ok_or(LayoutError::NoRequestContents)?,
             on_started,
@@ -241,6 +258,7 @@ pub struct LayoutRequest<'a, T> {
     frame_duration: Frames,
     vertical_alignment: Option<VerticalAlignment>,
     priority: Option<Priority>,
+    direction: Option<Direction>,
     speed_adjustment: Option<SpeedAdjustment>,
     contents: T,
     on_started: Option<OnStarted<'a, T>>,
@@ -261,6 +279,7 @@ struct LayoutBox<'a, T> {
     top: Pixels,
     frame_start: Frames,
     frame_duration: Frames,
+    direction: Direction,
     contents: T,
     on_started: Option<OnStarted<'a, T>>,
     on_finished: Option<OnFinished<'a, T>>,
@@ -269,7 +288,11 @@ struct LayoutBox<'a, T> {
 impl<'a, T> LayoutBox<'a, T> {
     fn left(&self, container: &LayoutContainer<T>) -> Pixels {
         let t = (container.frame_current - self.frame_start) as f64 / self.frame_duration as f64;
-        (container.width as f64 - (t * (container.width + self.width) as f64)) as Pixels
+
+        match self.direction {
+            Direction::RightToLeft => (container.width as f64 - (t * (container.width + self.width) as f64)) as Pixels,
+            Direction::LeftToRight => (t * (container.width + self.width) as f64) as Pixels - self.width,
+        }
     }
 
     fn right(&self, container: &LayoutContainer<T>) -> Pixels {
@@ -300,6 +323,7 @@ pub struct LayoutContainerBuilder<T> {
     horizontal_spacing: Pixels,
     vertical_alignment: VerticalAlignment,
     layout_density: LayoutDensity,
+    direction: Direction,
     speed_adjustment: SpeedAdjustment,
     contents_type: PhantomData<T>,
 }
@@ -314,6 +338,7 @@ impl<'a, T> LayoutContainerBuilder<T> {
             horizontal_spacing: 0,
             vertical_alignment: VerticalAlignment::default(),
             layout_density: LayoutDensity::default(),
+            direction: Direction::default(),
             speed_adjustment: SpeedAdjustment::default(),
             contents_type: PhantomData,
         }
@@ -360,6 +385,11 @@ impl<'a, T> LayoutContainerBuilder<T> {
         self
     }
 
+    pub fn direction(mut self, direction: Direction) -> LayoutContainerBuilder<T> {
+        self.direction = direction;
+        self
+    }
+
     pub fn speed_adjustment(mut self, speed_adjustment: SpeedAdjustment) -> LayoutContainerBuilder<T> {
         self.speed_adjustment = speed_adjustment;
         self
@@ -374,6 +404,7 @@ impl<'a, T> LayoutContainerBuilder<T> {
             horizontal_spacing,
             vertical_alignment,
             layout_density,
+            direction,
             speed_adjustment,
             ..
         } = self;
@@ -399,6 +430,7 @@ impl<'a, T> LayoutContainerBuilder<T> {
             horizontal_spacing,
             vertical_alignment,
             layout_density,
+            direction,
             speed_adjustment,
             execution_state: ExecutionState::Running,
         })
@@ -418,6 +450,7 @@ pub struct LayoutContainer<'a, T> {
     horizontal_spacing: Pixels,
     vertical_alignment: VerticalAlignment,
     layout_density: LayoutDensity,
+    direction: Direction,
     speed_adjustment: SpeedAdjustment,
     execution_state: ExecutionState,
 }
@@ -482,6 +515,9 @@ impl<'a, T> LayoutContainer<'a, T> {
                 }
             };
 
+            // Request direction fallback
+            let request_direction = layout_request.direction.unwrap_or(self.direction);
+
             // Get the list of all vertical ranges that messages occupy
             let occupied_vertical_ranges = {
                 let mut vertical_ranges = self
@@ -490,14 +526,30 @@ impl<'a, T> LayoutContainer<'a, T> {
                     .filter(|layout_box| match self.layout_density {
                         LayoutDensity::Sparse => true,
                         LayoutDensity::Dense => {
-                            let remaining_time =
-                                layout_box.frame_duration - (self.frame_current - layout_box.frame_start);
-                            let n = self.width as f64
-                                - (remaining_time as f64 / adjusted_frame_duration as f64)
-                                    * (self.width as f64 + layout_request.width as f64);
+                            if layout_box.direction == request_direction {
+                                let remaining_time =
+                                    layout_box.frame_duration - (self.frame_current - layout_box.frame_start);
 
-                            (n < self.horizontal_spacing as f64)
-                                || (layout_box.right(self) > self.width - self.horizontal_spacing)
+                                match layout_box.direction {
+                                    Direction::RightToLeft => {
+                                        let n = self.width as f64
+                                            - (remaining_time as f64 / adjusted_frame_duration as f64)
+                                                * (self.width as f64 + layout_request.width as f64);
+
+                                        (n < self.horizontal_spacing as f64)
+                                            || (layout_box.right(self) > self.width - self.horizontal_spacing)
+                                    }
+                                    Direction::LeftToRight => {
+                                        let n = (remaining_time as f64 / adjusted_frame_duration as f64)
+                                            * (self.width as f64 + layout_request.width as f64);
+
+                                        (n > (self.width - self.horizontal_spacing) as f64)
+                                            || (layout_box.left(self) < self.horizontal_spacing)
+                                    }
+                                }
+                            } else {
+                                true
+                            }
                         }
                     })
                     .map(|layout_box| {
@@ -568,6 +620,7 @@ impl<'a, T> LayoutContainer<'a, T> {
                     top,
                     frame_start: self.frame_current,
                     frame_duration: adjusted_frame_duration,
+                    direction: request_direction,
                     contents,
                     on_started,
                     on_finished,

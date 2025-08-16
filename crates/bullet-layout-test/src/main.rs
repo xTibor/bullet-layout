@@ -10,7 +10,7 @@ use sdl3::video::SwapInterval;
 
 use rand::Rng;
 
-use bullet_layout::{LayoutContainer, LayoutDensity, LayoutRequest, SpeedAdjustment, VerticalAlignment};
+use bullet_layout::{Direction, LayoutContainer, LayoutDensity, LayoutRequest, SpeedAdjustment, VerticalAlignment};
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
@@ -51,6 +51,8 @@ fn main() -> Result<(), Box<dyn Error>> {
                 .height(32 + rand::rng().random_range(0..32) as isize)
                 .frame_duration(150 + rand::rng().random_range(-30..30) as isize)
                 .priority(1)
+                .direction([Direction::RightToLeft, Direction::LeftToRight][i % 2])
+                //.vertical_alignment([VerticalAlignment::FromBottom, VerticalAlignment::FromTop][i % 2])
                 .contents(
                     [
                         Color::RED,
