@@ -61,7 +61,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                         Color::CYAN,
                         Color::MAGENTA,
                         Color::YELLOW,
-                    ][(i % 6) as usize],
+                    ][i % 6],
                 )
                 .build()?,
         )?;

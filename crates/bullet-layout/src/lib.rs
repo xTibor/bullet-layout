@@ -530,19 +530,15 @@ impl<'a, T> LayoutContainer<'a, T> {
                                 let remaining_time =
                                     layout_box.frame_duration - (self.frame_current - layout_box.frame_start);
 
+                                let n = (remaining_time as f64 / adjusted_frame_duration as f64)
+                                    * (self.width as f64 + layout_request.width as f64);
+
                                 match layout_box.direction {
                                     Direction::RightToLeft => {
-                                        let n = self.width as f64
-                                            - (remaining_time as f64 / adjusted_frame_duration as f64)
-                                                * (self.width as f64 + layout_request.width as f64);
-
-                                        (n < self.horizontal_spacing as f64)
+                                        ((self.width as f64) - n < self.horizontal_spacing as f64)
                                             || (layout_box.right(self) > self.width - self.horizontal_spacing)
                                     }
                                     Direction::LeftToRight => {
-                                        let n = (remaining_time as f64 / adjusted_frame_duration as f64)
-                                            * (self.width as f64 + layout_request.width as f64);
-
                                         (n > (self.width - self.horizontal_spacing) as f64)
                                             || (layout_box.left(self) < self.horizontal_spacing)
                                     }
